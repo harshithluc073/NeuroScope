@@ -22,7 +22,7 @@ export interface TensorStats {
     num_inf: number;
 }
 
-export interface GraphNodeData {
+export interface GraphNodeData extends Record<string, unknown> {
     id: string;
     label: string;
     module_type: string;
@@ -40,9 +40,9 @@ export interface GraphNodeData {
     error_message: string | null;
     tensor_stats: TensorStats | null;  // v0.2.0
     extra_info: Record<string, unknown>;
-    // Index signature for React Flow Node compatibility
-    [key: string]: unknown;
 }
+
+export type CustomNodeType = Node<GraphNodeData, 'custom'>;
 
 export interface ExecutionGraph {
     nodes: Record<string, GraphNodeData>;
@@ -64,7 +64,7 @@ export type ViewMode = 'normal' | 'profiling' | 'gradients';
 
 interface GraphStore {
     // Graph data (React Flow format)
-    nodes: Node<GraphNodeData>[];
+    nodes: CustomNodeType[];
     edges: Edge[];
 
     // Original data from backend
@@ -91,8 +91,8 @@ interface GraphStore {
 }
 
 // Convert backend graph to React Flow format
-function convertToReactFlow(graph: ExecutionGraph): { nodes: Node<GraphNodeData>[]; edges: Edge[] } {
-    const nodes: Node<GraphNodeData>[] = Object.values(graph.nodes).map((node, index) => ({
+function convertToReactFlow(graph: ExecutionGraph): { nodes: CustomNodeType[]; edges: Edge[] } {
+    const nodes: CustomNodeType[] = Object.values(graph.nodes).map((node) => ({
         id: node.id,
         type: 'custom',
         position: { x: 0, y: 0 }, // Will be calculated by layout
@@ -110,7 +110,7 @@ function convertToReactFlow(graph: ExecutionGraph): { nodes: Node<GraphNodeData>
     return { nodes, edges };
 }
 
-export const useGraphStore = create<GraphStore>((set, get) => ({
+export const useGraphStore = create<GraphStore>((set) => ({
     nodes: [],
     edges: [],
     graphData: null,
@@ -133,14 +133,14 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
         set((state) => {
             // Add or update node
             const existingIndex = state.nodes.findIndex((n) => n.id === nodeData.id);
-            const newNode: Node<GraphNodeData> = {
+            const newNode: CustomNodeType = {
                 id: nodeData.id,
                 type: 'custom',
                 position: { x: 0, y: 0 },
                 data: nodeData,
             };
 
-            let newNodes: Node<GraphNodeData>[];
+            let newNodes: CustomNodeType[];
             if (existingIndex >= 0) {
                 newNodes = [...state.nodes];
                 newNodes[existingIndex] = newNode;
@@ -158,7 +158,7 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
             const nodeMap = new Map(state.nodes.map(n => [n.id, n]));
 
             for (const nodeData of nodesData) {
-                const newNode: Node<GraphNodeData> = {
+                const newNode: CustomNodeType = {
                     id: nodeData.id,
                     type: 'custom',
                     position: { x: 0, y: 0 },

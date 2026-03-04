@@ -11,8 +11,8 @@ import {
 } from '@xyflow/react';
 import dagre from 'dagre';
 import { CustomNode } from './CustomNode';
-import { useGraphStore, type GraphNodeData } from '../store/graphStore';
-import type { Node, Edge } from '@xyflow/react';
+import { useGraphStore, type GraphNodeData, type CustomNodeType } from '../store/graphStore';
+import type { Edge } from '@xyflow/react';
 
 const nodeTypes: NodeTypes = {
     custom: CustomNode,
@@ -22,10 +22,10 @@ const NODE_WIDTH = 220;
 const NODE_HEIGHT = 80;
 
 function getLayoutedElements(
-    nodes: Node<GraphNodeData>[],
+    nodes: CustomNodeType[],
     edges: Edge[],
     direction = 'TB'
-): { nodes: Node<GraphNodeData>[]; edges: Edge[] } {
+): { nodes: CustomNodeType[]; edges: Edge[] } {
     if (nodes.length === 0) {
         return { nodes: [], edges: [] };
     }
@@ -68,8 +68,8 @@ function getLayoutedElements(
 
 export function GraphCanvas() {
     const { nodes: storeNodes, edges: storeEdges, selectNode, selectedNodeId } = useGraphStore();
-    const [nodes, setNodes, onNodesChange] = useNodesState<GraphNodeData>([]);
-    const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+    const [nodes, setNodes, onNodesChange] = useNodesState<CustomNodeType>([]);
+    const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
     const { fitView } = useReactFlow();
 
     // Track previous node count to detect actual changes
@@ -109,7 +109,7 @@ export function GraphCanvas() {
     }, [storeNodes, storeEdges]); // Remove setNodes, setEdges, fitView from deps
 
     const onNodeClick = useCallback(
-        (_: React.MouseEvent, node: Node<GraphNodeData>) => {
+        (_: React.MouseEvent, node: CustomNodeType) => {
             selectNode(node.id);
         },
         [selectNode]
