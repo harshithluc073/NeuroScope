@@ -68,7 +68,6 @@ class TensorFlowTracer(BaseTracer):
         self._layer_depths: dict[int, int] = {}
         self._suppress_errors = suppress_errors
         self._error_count = 0
-        self._tensor_sources: dict[int, str] = {}
         
         # v0.2.0 profiling
         self._enable_profiling = enable_profiling
@@ -101,7 +100,6 @@ class TensorFlowTracer(BaseTracer):
         self._model = model
         self._original_calls = {}
         self._layer_depths = {}
-        self._tensor_sources = {}
 
         # Calculate layer depths
         self._calculate_layer_depths(model)
@@ -141,7 +139,7 @@ class TensorFlowTracer(BaseTracer):
         """Clear the execution graph."""
         self._graph.clear()
         self._execution_order = 0
-        self._tensor_sources = {}
+        self._tensor_sources.clear()
         self._error_count = 0
 
     def on_forward_start(self, module: Any, inputs: Any, name: str) -> None:
@@ -315,6 +313,11 @@ class TensorFlowTracer(BaseTracer):
             memory_bytes=0,  # TF doesn't expose this easily
         )
 
+    def _is_framework_tensor(self, tensor: Any) -> bool:
+        """Check if an object is a TensorFlow tensor."""
+        import tensorflow as tf
+        return isinstance(tensor, (tf.Tensor, tf.Variable))
+
     def _check_tensor_issues(self, tensors: Any) -> bool:
         """Check for NaN or Inf values in tensors."""
         import tensorflow as tf
@@ -343,30 +346,6 @@ class TensorFlowTracer(BaseTracer):
         elif isinstance(outputs, dict):
             for t in outputs.values():
                 self._update_tensor_sources(t, node_id)
-
-    def _create_edges_from_inputs(self, inputs: Any, target_node_id: str) -> None:
-        """Create edges from input tensor sources to this node."""
-        import tensorflow as tf
-
-        def process(tensor: Any, idx: int = 0) -> None:
-            if isinstance(tensor, (tf.Tensor, tf.Variable)):
-                source_id = self._tensor_sources.get(id(tensor))
-                if source_id and source_id != target_node_id:
-                    edge = GraphEdge(
-                        source_id=source_id,
-                        target_id=target_node_id,
-                        target_input_idx=idx,
-                        tensor_info=self._tensor_to_metadata(tensor),
-                    )
-                    self._graph.add_edge(edge)
-            elif isinstance(tensor, (tuple, list)):
-                for i, t in enumerate(tensor):
-                    process(t, i)
-            elif isinstance(tensor, dict):
-                for i, t in enumerate(tensor.values()):
-                    process(t, i)
-
-        process(inputs)
 
     def _get_layer_info(self, layer: Any) -> dict[str, Any]:
         """Extract layer configuration info."""

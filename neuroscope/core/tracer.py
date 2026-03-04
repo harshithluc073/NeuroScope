@@ -13,7 +13,9 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:
-    from neuroscope.core.graph import ExecutionGraph
+    from neuroscope.core.graph import ExecutionGraph, GraphEdge, TensorMetadata
+else:
+    from neuroscope.core.graph import GraphEdge, TensorMetadata
 
 
 class BaseTracer(ABC):
@@ -42,6 +44,9 @@ class BaseTracer(ABC):
         self._pending_updates: list[dict[str, Any]] = []
         self._last_broadcast_time = 0.0
         self._batch_lock = threading.Lock()
+
+        # Track tensor sources
+        self._tensor_sources: dict[int, str] = {}
 
     @property
     def is_attached(self) -> bool:
@@ -193,6 +198,60 @@ class BaseTracer(ABC):
             name: The module's name in the model hierarchy
         """
         pass
+
+    @abstractmethod
+    def _is_framework_tensor(self, tensor: Any) -> bool:
+        """
+        Check if a given object is a framework-specific tensor.
+
+        Args:
+            tensor: The object to check
+
+        Returns:
+            True if it's a framework tensor, False otherwise.
+        """
+        pass
+
+    @abstractmethod
+    def _tensor_to_metadata(self, tensor: Any) -> TensorMetadata:
+        """
+        Convert a framework-specific tensor to TensorMetadata.
+
+        Args:
+            tensor: Framework-specific tensor
+
+        Returns:
+            TensorMetadata for the tensor
+        """
+        pass
+
+    def _create_edges_from_inputs(self, inputs: Any, target_node_id: str) -> None:
+        """
+        Create edges from input tensor sources to this node.
+
+        Args:
+            inputs: The inputs to the module
+            target_node_id: The id of the current node
+        """
+        def process(tensor: Any, idx: int = 0) -> None:
+            if self._is_framework_tensor(tensor):
+                source_id = self._tensor_sources.get(id(tensor))
+                if source_id and source_id != target_node_id:
+                    edge = GraphEdge(
+                        source_id=source_id,
+                        target_id=target_node_id,
+                        target_input_idx=idx,
+                        tensor_info=self._tensor_to_metadata(tensor),
+                    )
+                    self._graph.add_edge(edge)
+            elif isinstance(tensor, (tuple, list)):
+                for i, t in enumerate(tensor):
+                    process(t, i)
+            elif isinstance(tensor, dict):
+                for i, t in enumerate(tensor.values()):
+                    process(t, i)
+
+        process(inputs)
 
     def _classify_module_type(self, module_class_name: str) -> str:
         """
