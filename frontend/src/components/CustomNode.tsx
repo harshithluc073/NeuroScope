@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { useGraphStore, type GraphNodeData } from '../store/graphStore';
+import { useGraphStore, type CustomNodeType, type GraphNodeData } from '../store/graphStore';
 
 // Node type icons
 const NODE_ICONS: Record<string, string> = {
@@ -45,7 +45,7 @@ function getHeatmapColor(normalizedValue: number): string {
 export const CustomNode = memo(function CustomNode({
     data,
     selected,
-}: NodeProps<GraphNodeData>) {
+}: NodeProps<CustomNodeType>) {
     const viewMode = useGraphStore((state) => state.viewMode);
     const nodes = useGraphStore((state) => state.nodes);
 
