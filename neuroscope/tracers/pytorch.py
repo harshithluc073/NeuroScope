@@ -86,7 +86,6 @@ class PyTorchTracer(BaseTracer):
         self._name_to_depth: dict[str, int] = {}
         self._name_to_parent: dict[str, str | None] = {}
         self._active_modules: list[str] = []  # Stack for tracking nested calls
-        self._tensor_sources: dict[int, str] = {}  # tensor id -> source node id
         self._suppress_errors = suppress_errors
         self._error_count = 0
         
@@ -193,7 +192,7 @@ class PyTorchTracer(BaseTracer):
         self._graph.clear()
         self._execution_order = 0
         self._active_modules = []
-        self._tensor_sources = {}
+        self._tensor_sources.clear()
         self._module_start_times = {}
         self._module_start_memory = {}
         self._name_to_node_id = {}
@@ -360,6 +359,11 @@ class PyTorchTracer(BaseTracer):
             is_contiguous=tensor.is_contiguous(),
         )
 
+    def _is_framework_tensor(self, tensor: Any) -> bool:
+        """Check if an object is a PyTorch tensor."""
+        import torch
+        return isinstance(tensor, torch.Tensor)
+
     def _check_tensor_issues(self, tensors: Any) -> bool:
         """Check for NaN or Inf values in tensors."""
         import torch
@@ -426,30 +430,6 @@ class PyTorchTracer(BaseTracer):
         elif isinstance(outputs, dict):
             for t in outputs.values():
                 self._update_tensor_sources(t, node_id)
-
-    def _create_edges_from_inputs(self, inputs: Any, target_node_id: str) -> None:
-        """Create edges from input tensor sources to this node."""
-        import torch
-
-        def process(tensor: Any, idx: int = 0) -> None:
-            if isinstance(tensor, torch.Tensor):
-                source_id = self._tensor_sources.get(id(tensor))
-                if source_id and source_id != target_node_id:
-                    edge = GraphEdge(
-                        source_id=source_id,
-                        target_id=target_node_id,
-                        target_input_idx=idx,
-                        tensor_info=self._tensor_to_metadata(tensor),
-                    )
-                    self._graph.add_edge(edge)
-            elif isinstance(tensor, (tuple, list)):
-                for i, t in enumerate(tensor):
-                    process(t, i)
-            elif isinstance(tensor, dict):
-                for i, t in enumerate(tensor.values()):
-                    process(t, i)
-
-        process(inputs)
 
     def _compute_tensor_stats(self, tensors: Any) -> TensorStats | None:
         """Compute statistical summary of output tensors."""

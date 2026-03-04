@@ -129,6 +129,27 @@ class JAXTracer(BaseTracer):
         """Not used for JAX tracing."""
         pass
 
+    def _is_framework_tensor(self, tensor: Any) -> bool:
+        """Check if an object is a JAX array."""
+        try:
+            import jax.numpy as jnp
+            import jax
+            return isinstance(tensor, (jnp.ndarray, jax.Array))
+        except ImportError:
+            return hasattr(tensor, "shape") and hasattr(tensor, "dtype")
+
+    def _tensor_to_metadata(self, tensor: Any) -> TensorMetadata:
+        """Convert JAX tensor to metadata."""
+        # JAX tracer primarily uses _aval_to_metadata, but we must implement the abstract method
+        if hasattr(tensor, "shape"):
+            return TensorMetadata(
+                shape=tuple(int(d) if hasattr(d, '__int__') else -1 for d in tensor.shape),
+                dtype=str(tensor.dtype) if hasattr(tensor, "dtype") else "unknown",
+                device="unknown",
+                requires_grad=False,
+            )
+        return TensorMetadata(shape=(), dtype="unknown")
+
     def _create_wrapper(self, fn: Callable) -> Callable:
         """Create a wrapped function that traces execution."""
         import jax
