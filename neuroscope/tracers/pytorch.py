@@ -379,7 +379,7 @@ class PyTorchTracer(BaseTracer):
             return None
 
         # Find the most recent node with that parent name
-        for node_id, node in reversed(list(self._graph.nodes.items())):
+        for node_id, node in reversed(self._graph.nodes.items()):
             if node.label == parent_name:
                 return node_id
         return None
