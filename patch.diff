@@ -1,0 +1,32 @@
+<<<<<<< SEARCH
+@patch("builtins.__import__", side_effect=ImportError)
+def test_run_demo_no_torch(mock_import, capsys):
+    """Test running the demo when torch is not installed."""
+    # We only want to mock torch import, let others pass
+    original_import = __import__
+    def side_effect(name, *args, **kwargs):
+        if name == "torch":
+            raise ImportError("No module named 'torch'")
+        return original_import(name, *args, **kwargs)
+
+    mock_import.side_effect = side_effect
+
+    args = MagicMock()
+    args.model = "mlp"
+
+    assert run_demo(args) == 1
+
+    out, err = capsys.readouterr()
+    assert "[ERROR] PyTorch is required for demo" in out
+=======
+def test_run_demo_no_torch(capsys):
+    """Test running the demo when torch is not installed."""
+    args = MagicMock()
+    args.model = "mlp"
+
+    with patch.dict("sys.modules", {"torch": None}):
+        assert run_demo(args) == 1
+
+    out, err = capsys.readouterr()
+    assert "[ERROR] PyTorch is required for demo" in out
+>>>>>>> REPLACE
