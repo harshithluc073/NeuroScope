@@ -214,33 +214,18 @@ class JAXTracer(BaseTracer):
     def _process_equation(self, eqn: Any, var_to_node: dict[str, str]) -> None:
         """Process a single jaxpr equation into a node."""
         primitive_name = eqn.primitive.name
+        handler_name = f"_handle_{primitive_name}"
+        handler = getattr(self, handler_name, self._default_handle_equation)
+        handler(eqn, var_to_node)
+
+    def _default_handle_equation(self, eqn: Any, var_to_node: dict[str, str]) -> None:
+        """Default handler for jaxpr equations."""
+        primitive_name = eqn.primitive.name
         node_id = f"op_{self._execution_order}"
 
-        # Get input tensors
-        input_tensors = []
-        for invar in eqn.invars:
-            if hasattr(invar, "aval"):
-                input_tensors.append(self._aval_to_metadata(invar.aval))
-
-        # Get output tensors
-        output_tensors = []
-        for outvar in eqn.outvars:
-            if hasattr(outvar, "aval"):
-                output_tensors.append(self._aval_to_metadata(outvar.aval))
-                var_to_node[str(outvar)] = node_id
-
-        # Extract safe params (skip non-serializable ones)
-        extra_info = {}
-        if eqn.params:
-            for k, v in eqn.params.items():
-                try:
-                    # Only include serializable params
-                    if isinstance(v, (int, float, str, bool, tuple, list)):
-                        extra_info[k] = v
-                    elif hasattr(v, 'shape'):  # Dimension objects
-                        extra_info[k] = str(v)
-                except Exception:
-                    pass
+        input_tensors = self._get_input_tensors(eqn)
+        output_tensors = self._get_output_tensors(eqn, node_id, var_to_node)
+        extra_info = self._extract_safe_params(eqn)
 
         node = GraphNode(
             id=node_id,
@@ -254,7 +239,43 @@ class JAXTracer(BaseTracer):
         )
         self._graph.add_node(node)
 
-        # Create edges from inputs
+        self._create_edges(eqn, node_id, var_to_node)
+        self._execution_order += 1
+
+    def _get_input_tensors(self, eqn: Any) -> list[TensorMetadata]:
+        """Extract input tensors from a jaxpr equation."""
+        input_tensors = []
+        for invar in eqn.invars:
+            if hasattr(invar, "aval"):
+                input_tensors.append(self._aval_to_metadata(invar.aval))
+        return input_tensors
+
+    def _get_output_tensors(self, eqn: Any, node_id: str, var_to_node: dict[str, str]) -> list[TensorMetadata]:
+        """Extract output tensors from a jaxpr equation and update var_to_node mapping."""
+        output_tensors = []
+        for outvar in eqn.outvars:
+            if hasattr(outvar, "aval"):
+                output_tensors.append(self._aval_to_metadata(outvar.aval))
+                var_to_node[str(outvar)] = node_id
+        return output_tensors
+
+    def _extract_safe_params(self, eqn: Any) -> dict[str, Any]:
+        """Extract serializable parameters from a jaxpr equation."""
+        extra_info = {}
+        if eqn.params:
+            for k, v in eqn.params.items():
+                try:
+                    # Only include serializable params
+                    if isinstance(v, (int, float, str, bool, tuple, list)):
+                        extra_info[k] = v
+                    elif hasattr(v, 'shape'):  # Dimension objects
+                        extra_info[k] = str(v)
+                except Exception:
+                    pass
+        return extra_info
+
+    def _create_edges(self, eqn: Any, node_id: str, var_to_node: dict[str, str]) -> None:
+        """Create edges from inputs to the current node."""
         for i, invar in enumerate(eqn.invars):
             source_id = var_to_node.get(str(invar))
             if source_id and source_id != node_id:
@@ -264,8 +285,6 @@ class JAXTracer(BaseTracer):
                     target_input_idx=i,
                 )
                 self._graph.add_edge(edge)
-
-        self._execution_order += 1
 
     def _aval_to_metadata(self, aval: Any) -> TensorMetadata:
         """Convert JAX abstract value to TensorMetadata."""
